@@ -1,3 +1,6 @@
 /.sandbox/
 /NVCS/
+/www/NVCS/
+/www/save/
+*.rpgsave
 *.tmp

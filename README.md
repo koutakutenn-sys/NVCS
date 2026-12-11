@@ -1,13 +1,18 @@
 # NVCS v0.1 — Auto Branch Checkpoint
 
-NVCS 在 RPG Maker MV 即将生成标准地图选项时保存检查点。恢复时，原始事件指令会重新生成选项和回调，玩家可以再次确认或取消。目标环境为 Windows、Steam 构建 27112487、RPG Maker MV 1.6.1 和 NW.js。
+简体中文 · [日本語](README.ja.md) · [English](README.en.md)
+
+NVCS 在每个标准地图选项出现前自动保存检查点。恢复后，游戏会重新打开原来的选项，你可以改选另一项或取消。
+
+目标环境为 Windows 下 Steam 版 **SEVEN DAYS Strange Locked-Room Life** 的构建 **27112487**，使用 **RPG Maker MV 1.6.1** 和 **NW.js 0.29.0**。
 
 ## 运行隔离原型
 
-在仓库根目录运行以下命令。运行器使用本机安装中的引擎和指定插件，自动生成合成事件。测试程序、用户配置、存档与检查点都位于仓库的 `.sandbox` 下。
+在仓库根目录运行以下命令，并把示例路径替换为自己的 Steam 游戏安装目录。运行器使用本机安装中的引擎和指定插件，自动生成合成事件。测试程序、用户配置、存档与检查点都位于仓库的 `.sandbox` 下。
 
 ~~~powershell
-.\scripts\Run-Sandbox.ps1 -Mode Interactive
+$gameDirectory = 'C:\Path\To\Game'
+.\scripts\Run-Sandbox.ps1 -GameDirectory $gameDirectory -Mode Interactive
 ~~~
 
 1. 在合成地图按数字键 **1–6** 进入任一测试事件。
@@ -15,7 +20,7 @@ NVCS 在 RPG Maker MV 即将生成标准地图选项时保存检查点。恢复�
 3. 按住 **Caps Lock + Shift**，再按 **F6**。输入已保存检查点前的编号。**N** 和 **P** 用于翻页。关闭选择框可返回原场景。
 4. 重新选择并观察合成分支结果。关闭窗口后可使用同一实例继续读取检查点。
 
-安装路径不同可传入 `-GameDirectory`。使用 `-Instance` 可以建立独立历史。交互模式默认实例名为 `interactive`。
+使用 `-Instance` 可以建立独立历史。交互模式默认实例名为 `interactive`。
 
 ## 安装到兼容的本机副本
 
@@ -35,6 +40,8 @@ NVCS 在 RPG Maker MV 即将生成标准地图选项时保存检查点。恢复�
 
 将 `Enabled` 设为 `"false"` 或将插件的 `status` 设为 `false`，重启后即可停用。存档校验包含引擎数据版本和构建号。适用安装的 Steam 清单可读时，插件也会检查当前构建号。
 
+重启后也可从标题画面打开检查点列表。恢复会回到所选记录对应的选项出现前。
+
 ## 数据位置
 
 | 目录 | 内容 |
@@ -50,10 +57,11 @@ NVCS 在 RPG Maker MV 即将生成标准地图选项时保存检查点。恢复�
 ## 验证和适用边界
 
 ~~~powershell
+$env:NVCS_GAME_DIR = $gameDirectory
 node --test tests/baseline.test.cjs tests/nvcs.test.cjs
-.\scripts\Run-Sandbox.ps1 -Mode Baseline -Instance regression-base
-.\scripts\Run-Sandbox.ps1 -Mode Verify -Instance regression
-.\scripts\Run-Sandbox.ps1 -Mode Restart -Instance regression
+.\scripts\Run-Sandbox.ps1 -GameDirectory $gameDirectory -Mode Baseline -Instance regression-base
+.\scripts\Run-Sandbox.ps1 -GameDirectory $gameDirectory -Mode Verify -Instance regression
+.\scripts\Run-Sandbox.ps1 -GameDirectory $gameDirectory -Mode Restart -Instance regression
 ~~~
 
 `Restart` 使用前一次 `Verify` 的实例。独立 Node 测试需要 Node.js 18 或更高版本，并读取同一套本机引擎代码。安装路径可用 `NVCS_GAME_DIR` 指定。详细范围见[测试报告](docs/test-report.md)。
@@ -61,3 +69,7 @@ node --test tests/baseline.test.cjs tests/nvcs.test.cjs
 - v0.1 覆盖独立的 `102` 和由 `101` 内联触发的标准地图选择。数字输入 `103` 留待后续兼容。
 - 恢复范围为引擎和已审计存档插件可保存的游戏状态，以及本机共享进度视图。视频、瞬时音效、未序列化的插件私有状态和随机数发生器位置不属于精确回放范围。
 - 真实 NW.js 测试使用合成场景和选项，正式游戏进度中的全部触发位置尚未逐一验证。
+
+## 许可证
+
+NVCS 的源码和文档采用 [MIT 许可证](LICENSE)。游戏、引擎与第三方插件各自适用其许可证。仓库仅提供 NVCS 及合成测试，游戏运行时由测试工具从本机安装中取得。

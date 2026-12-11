@@ -142,13 +142,9 @@
             return selected.split('.')[0];
         };
         try {
-            var keydown = new Event('keydown', { bubbles: true, cancelable: true });
-            Object.defineProperties(keydown, {
-                keyCode: { value: 117 },
-                ctrlKey: { value: true },
-                shiftKey: { value: true }
-            });
-            window.dispatchEvent(keydown);
+            sendKey('keydown', { keyCode: 20, code: 'CapsLock' });
+            var keydown = sendKey('keydown', { keyCode: 117, code: 'F6', shiftKey: true });
+            sendKey('keyup', { keyCode: 20, code: 'CapsLock' });
             assert.strictEqual(keydown.defaultPrevented, true);
             assert.strictEqual(calls, 1);
             return SceneManager.isSceneChanging();
@@ -157,8 +153,36 @@
         }
     }
 
+    function sendKey(type, properties) {
+        var event = new Event(type, { bubbles: true, cancelable: true });
+        Object.keys(properties).forEach(function(key) {
+            Object.defineProperty(event, key, { value: properties[key] });
+        });
+        document.dispatchEvent(event);
+        return event;
+    }
+
+    function verifyAltFiltering() {
+        Input.clear();
+        assert.strictEqual(Input.keyMapper[18], undefined);
+        assert.strictEqual(sendKey('keydown', { keyCode: 18, code: 'AltLeft', altKey: true }).defaultPrevented, false);
+        sendKey('keydown', { keyCode: 13, code: 'Enter', altKey: true });
+        Input.update();
+        assert.strictEqual(Input.isPressed('control'), false);
+        assert.strictEqual(Input.isPressed('ok'), false);
+        sendKey('keyup', { keyCode: 13, code: 'Enter', altKey: true });
+        sendKey('keyup', { keyCode: 18, code: 'AltLeft' });
+        sendKey('keydown', { keyCode: 17, code: 'ControlLeft', ctrlKey: true });
+        Input.update();
+        assert.strictEqual(Input.isPressed('control'), true);
+        sendKey('keyup', { keyCode: 17, code: 'ControlLeft' });
+        Input.clear();
+    }
+
     async function verify(fixture) {
         var outcomes = [];
+        verifyAltFiltering();
+        outcomes.push('按键 · Alt 和 Alt 组合键不进入游戏输入，Ctrl 保留原行为');
         StorageManager.save(1, JSON.stringify({ fixture: true }));
         setFixturePreferences(71, false, 13);
         setSharedProgress(true, 42);

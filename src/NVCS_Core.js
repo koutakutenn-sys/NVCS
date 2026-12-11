@@ -9,7 +9,8 @@
  * @help
  * Place NVCS_Core last in the enabled plugin list.
  * Checkpoints and choice records use www/NVCS.
- * Press Ctrl+Shift+F6 on the map or title screen to select a checkpoint.
+ * Hold Caps Lock and Shift, then press F6 to select a checkpoint.
+ * Alt is ignored by the game while NVCS is enabled.
  */
 (function() {
     'use strict';
@@ -741,13 +742,49 @@
         }
     }
 
+    // MV maps Alt and Ctrl to the same game action by default.
+    delete Input.keyMapper[18];
+    var capsLockDown = false;
+
+    function isCapsLock(event) {
+        return event.code === 'CapsLock' || event.key === 'CapsLock' || event.keyCode === 20;
+    }
+
+    function isAlt(event) {
+        return event.code === 'AltLeft' || event.code === 'AltRight' || event.key === 'Alt' ||
+            event.key === 'AltGraph' || event.keyCode === 18;
+    }
+
     window.addEventListener('keydown', function(event) {
-        if (event.keyCode !== 117 || !event.ctrlKey || !event.shiftKey || event.altKey ||
-            event.metaKey || event.repeat || !canRestore()) return;
+        if (isAlt(event) || event.altKey) {
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (isCapsLock(event)) {
+            if (!event.repeat) capsLockDown = true;
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (!capsLockDown || (event.code !== 'F6' && event.key !== 'F6' && event.keyCode !== 117) ||
+            !event.shiftKey || event.ctrlKey || event.metaKey) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (event.repeat || !canRestore()) return;
+        // A native prompt can absorb the Caps Lock key-up event.
+        capsLockDown = false;
         openPicker();
     }, true);
+
+    window.addEventListener('keyup', function(event) {
+        if (isCapsLock(event)) {
+            capsLockDown = false;
+            event.stopImmediatePropagation();
+        } else if (isAlt(event)) {
+            event.stopImmediatePropagation();
+        }
+    }, true);
+
+    window.addEventListener('blur', function() { capsLockDown = false; });
 
     window.NVCS = Object.freeze({ listCheckpoints: listCheckpoints, listChoices: listChoices, restore: restore });
 })();

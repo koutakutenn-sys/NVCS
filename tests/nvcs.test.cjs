@@ -20,6 +20,10 @@ function selections(mv, id) {
     return list(mv, 'NVCS.listChoices(' + JSON.stringify(id) + ')');
 }
 
+function key(mv, name, properties) {
+    return list(mv, 'fixtureKey(' + JSON.stringify(name) + ',' + JSON.stringify(properties || {}) + ')');
+}
+
 function checkpointFile(mv, id) {
     return path.join(mv.storage, 'checkpoints', id + '.json');
 }
@@ -302,22 +306,65 @@ test('ignores crash remnants and rejects a corrupt checkpoint while leaving the 
     assert.equal(mv.settle('confirm', 1), 1);
 });
 
-test('checkpoint picker lists anonymous metadata and restores the selected previously recorded ID', t => {
+test('Caps Lock + Shift + F6 lists anonymous metadata and restores a recorded ID', t => {
     const { mv } = workspace(t);
     mv.install();
     mv.start('basic');
     mv.tick();
     mv.settle('confirm', 0);
-    mv.run([
-        'nextPrompt = "1";',
-        'keyboardListeners[0]({ keyCode: 117, ctrlKey: true, shiftKey: true, altKey: false, repeat:false,',
-        '  preventDefault(){}, stopImmediatePropagation(){} });'
-    ].join('\n'));
+    mv.run('nextPrompt = "1";');
+    key(mv, 'keydown', { keyCode: 20 });
+    assert.deepEqual(key(mv, 'keydown', { keyCode: 117, shiftKey: true }), {
+        defaultPrevented: true, stopped: true
+    });
     assert.match(mv.run('promptArguments[0]'), /[0-9a-f]{8}/);
     assert.doesNotMatch(mv.run('promptArguments[0]'), /Synthetic|A if/);
     mv.tick();
     assert.equal(mv.state().ready, true);
     assert.equal(mv.settle('confirm', 1), 1);
+});
+
+test('the shortcut needs a fresh held Caps Lock and leaves the old Ctrl shortcut alone', t => {
+    const { mv } = workspace(t);
+    mv.install();
+    mv.start('basic');
+    mv.tick();
+    const f6 = { code: 'F6', shiftKey: true };
+    assert.equal(key(mv, 'keydown', { keyCode: 117, ctrlKey: true, shiftKey: true }).stopped, false);
+    key(mv, 'keydown', { code: 'CapsLock' });
+    key(mv, 'keyup', { code: 'CapsLock' });
+    assert.equal(key(mv, 'keydown', f6).stopped, false);
+    key(mv, 'keydown', { code: 'CapsLock' });
+    key(mv, 'blur');
+    assert.equal(key(mv, 'keydown', f6).stopped, false);
+    assert.equal(mv.run('promptArguments.length'), 0);
+
+    key(mv, 'keydown', { code: 'CapsLock' });
+    key(mv, 'keydown', { ...f6, repeat: true });
+    assert.equal(mv.run('promptArguments.length'), 0);
+    key(mv, 'keydown', f6);
+    assert.equal(mv.run('promptArguments.length'), 1);
+    assert.equal(key(mv, 'keydown', f6).stopped, false);
+});
+
+test('blocks game Alt input and leaves Ctrl and native key defaults intact', t => {
+    const { mv } = workspace(t);
+    mv.install();
+    mv.start('basic');
+    assert.equal(mv.run('Input.keyMapper[18]'), undefined);
+    assert.equal(mv.run('Input.keyMapper[17]'), 'control');
+    const altKeys = [{ keyCode: 18, code: 'AltLeft' }, { code: 'AltRight' }, { key: 'AltGraph' }];
+    for (const alt of altKeys) {
+        for (const type of ['keydown', 'keyup']) {
+            assert.deepEqual(key(mv, type, alt), { defaultPrevented: false, stopped: true });
+        }
+    }
+    const modified = { code: 'Enter', altKey: true };
+    assert.deepEqual(key(mv, 'keydown', modified), { defaultPrevented: false, stopped: true });
+    assert.deepEqual(key(mv, 'keyup', modified), { defaultPrevented: false, stopped: false });
+    assert.deepEqual(key(mv, 'keydown', { keyCode: 17, ctrlKey: true }), {
+        defaultPrevented: false, stopped: false
+    });
 });
 
 test('malformed metadata is skipped without blocking valid history in the picker', t => {

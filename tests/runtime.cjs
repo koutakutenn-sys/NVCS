@@ -43,7 +43,7 @@ function createRuntime(directory, options = {}) {
         },
         Buffer,
         process: { mainModule: { filename: path.join(www, 'index.html') }, pid: process.pid },
-        keyboardListeners: [],
+        keyboardListeners: {},
         promptArguments: [],
         nextPrompt: null,
         nextAlert: null
@@ -57,8 +57,22 @@ function createRuntime(directory, options = {}) {
     run(String.raw`
         this.window = this;
         window.addEventListener = (name, listener) => {
-            if (name === 'keydown') keyboardListeners.push(listener);
+            if (!keyboardListeners[name]) keyboardListeners[name] = [];
+            keyboardListeners[name].push(listener);
         };
+        function fixtureKey(name, properties) {
+            var event = Object.assign({
+                defaultPrevented: false, stopped: false,
+                preventDefault() { this.defaultPrevented = true; },
+                stopImmediatePropagation() { this.stopped = true; }
+            }, properties);
+            for (const listener of keyboardListeners[name] || []) {
+                listener(event);
+                if (event.stopped) break;
+            }
+            return { defaultPrevented: event.defaultPrevented, stopped: event.stopped };
+        }
+        var Input = { keyMapper: { 13: 'ok', 17: 'control', 18: 'control' }, clear() {} };
         window.prompt = function(message) { promptArguments.push(message); return nextPrompt; };
         window.alert = function(message) { nextAlert = message; };
         function Window_ChoiceList() {}

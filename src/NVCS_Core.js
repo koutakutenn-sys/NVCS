@@ -10,6 +10,8 @@
  * Place NVCS_Core last in the enabled plugin list.
  * Checkpoints and choice records use www/NVCS.
  * Hold Caps Lock and Shift, then press F6 to select a checkpoint.
+ * Press F7 to advance map events at up to 10x until the next choice.
+ * Press F7 again to stop. Manual input prompts also stop fast-forward.
  * Alt is ignored by the game while NVCS is enabled.
  */
 (function() {
@@ -35,6 +37,7 @@
     var head = null;
     var activeChoice = null;
     var windowAction = null;
+    var forwardToChoice = false;
     var queuedRestore = null;
     var replay = null;
     var commonView = null;
@@ -580,6 +583,7 @@
             }
             queuedRestore = request;
             SceneManager.goto(Scene_Map);
+            forwardToChoice = false;
             if (typeof Input !== 'undefined') Input.clear();
             if (typeof TouchInput !== 'undefined') TouchInput.clear();
             return true;
@@ -712,6 +716,61 @@
         return result;
     };
 
+    function isForwardingOnMap() {
+        return forwardToChoice && SceneManager._scene instanceof Scene_Map &&
+            !SceneManager.isSceneChanging() && !Graphics.isVideoPlaying();
+    }
+
+    function canAccelerateMap() {
+        return isForwardingOnMap() && $gameMap.isEventRunning() && !$gamePlayer.isTransferring() &&
+            !$gameMessage.isChoice() && !$gameMessage.isNumberInput() && !$gameMessage.isItemChoice();
+    }
+
+    var updateMainMultiply = Scene_Map.prototype.updateMainMultiply;
+    Scene_Map.prototype.updateMainMultiply = function() {
+        if (!canAccelerateMap()) return updateMainMultiply.apply(this, arguments);
+        for (var tick = 0; tick < 10; tick++) {
+            this.updateMain();
+            if (!canAccelerateMap()) break;
+        }
+    };
+
+    var terminateMap = Scene_Map.prototype.terminate;
+    Scene_Map.prototype.terminate = function() {
+        if (!SceneManager.isNextScene(Scene_Map)) forwardToChoice = false;
+        return terminateMap.apply(this, arguments);
+    };
+
+    var advanceMessage = Window_Message.prototype.isTriggered;
+    Window_Message.prototype.isTriggered = function() {
+        if (isForwardingOnMap() && !this.isAnySubWindowActive()) return true;
+        return advanceMessage.apply(this, arguments);
+    };
+
+    var waitForMessage = Window_Message.prototype.updateWait;
+    Window_Message.prototype.updateWait = function() {
+        if (isForwardingOnMap() && !this.isAnySubWindowActive()) this._waitCount = 0;
+        return waitForMessage.apply(this, arguments);
+    };
+
+    var startMessageInput = Window_Message.prototype.startInput;
+    Window_Message.prototype.startInput = function() {
+        var started = startMessageInput.apply(this, arguments);
+        if (started) forwardToChoice = false;
+        return started;
+    };
+
+    function toggleFastForward() {
+        if (forwardToChoice) {
+            forwardToChoice = false;
+            return;
+        }
+        var scene = SceneManager._scene;
+        if (!SceneManager.isCurrentSceneStarted() || SceneManager.isSceneChanging()) return;
+        var messageWindow = scene._messageWindow;
+        if (!messageWindow || !messageWindow.isAnySubWindowActive()) forwardToChoice = true;
+    }
+
     function openPicker() {
         if (!canRestore()) return;
         var entries = listCheckpoints();
@@ -763,6 +822,13 @@
         if (isCapsLock(event)) {
             if (!event.repeat) capsLockDown = true;
             event.stopImmediatePropagation();
+            return;
+        }
+        if ((event.code === 'F7' || event.key === 'F7' || event.keyCode === 118) &&
+            !event.ctrlKey && !event.shiftKey && !event.metaKey && SceneManager._scene instanceof Scene_Map) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            if (!event.repeat) toggleFastForward();
             return;
         }
         if (!capsLockDown || (event.code !== 'F6' && event.key !== 'F6' && event.keyCode !== 117) ||

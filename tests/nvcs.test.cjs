@@ -367,6 +367,67 @@ test('blocks game Alt input and leaves Ctrl and native key defaults intact', t =
     });
 });
 
+test('F7 advances map-event time ten ticks per frame and toggles back to the original speed', t => {
+    const { mv } = workspace(t);
+    mv.install();
+    mv.start('basic');
+    assert.deepEqual(key(mv, 'keydown', { code: 'F7' }), { defaultPrevented: true, stopped: true });
+    assert.equal(mv.run('SceneManager._scene.updateMainMultiply(); fixtureMapTicks'), 10);
+    key(mv, 'keydown', { keyCode: 118, repeat: true });
+    assert.equal(mv.run('SceneManager._scene.updateMainMultiply(); fixtureMapTicks'), 20);
+    key(mv, 'keydown', { keyCode: 118 });
+    assert.equal(mv.run('SceneManager._scene.updateMainMultiply(); fixtureMapTicks'), 21);
+    assert.equal(mv.run('SceneManager._scene.nativeFastForward = true; SceneManager._scene.updateMainMultiply(); fixtureMapTicks'), 23);
+});
+
+test('F7 advances inline text up to the choice and preserves the checkpoint for a manual branch', t => {
+    const { mv } = workspace(t);
+    mv.install();
+    mv.start('message', { nested: true });
+    mv.run('var map = SceneManager._scene; map._messageWindow = new Window_Message(); map.tickInterpreter = true;');
+    key(mv, 'keydown', { code: 'F7' });
+    assert.equal(mv.run('map.updateMainMultiply(); fixtureMapTicks'), 1);
+    assert.equal(mv.state().ready, true);
+    const [checkpoint] = list(mv);
+    assert.equal(checkpoint.position.opcode, 101);
+    assert.equal(selections(mv, checkpoint.id).length, 0);
+    assert.equal(mv.run('map._messageWindow.isTriggered()'), true);
+    assert.equal(mv.run('map._messageWindow._waitCount = 38; map._messageWindow.updateWait()'), false);
+    assert.equal(mv.run('map._messageWindow.startInput()'), true);
+    assert.equal(mv.run('map._messageWindow.isTriggered()'), false);
+    assert.equal(mv.run('map._messageWindow._choiceWindow.active'), true);
+    key(mv, 'keydown', { code: 'F7' });
+    assert.equal(mv.run('map._messageWindow.isTriggered()'), false);
+    assert.equal(mv.settle('confirm', 1), 1);
+    assert.equal(restore(mv, checkpoint.id), true);
+    assert.equal(mv.settle('confirm', 0), 0);
+});
+
+test('F7 suspends accelerated ticks during transfers or video and stops at other manual input', t => {
+    const { mv } = workspace(t);
+    mv.install();
+    mv.start('basic');
+    mv.run('var map = SceneManager._scene; map._messageWindow = new Window_Message();');
+    key(mv, 'keydown', { keyCode: 118 });
+    assert.equal(mv.run('map._messageWindow.isTriggered()'), true);
+    assert.equal(mv.run('$gamePlayer.reserveTransfer(1,0,0,2,0); map.updateMainMultiply(); fixtureMapTicks'), 1);
+    assert.equal(mv.run('$gamePlayer.clearTransferInfo(); Graphics.isVideoPlaying = () => true; map.updateMainMultiply(); fixtureMapTicks'), 2);
+    assert.equal(mv.run('Graphics.isVideoPlaying = () => false; $gameMessage.setNumberInput(1,2); map.updateMainMultiply(); fixtureMapTicks'), 3);
+    assert.equal(mv.run('map._messageWindow.startInput(); map._messageWindow._numberWindow.active'), true);
+    mv.run('$gameMessage.clear(); map._messageWindow._numberWindow.active = false;');
+    assert.equal(mv.run('map.updateMainMultiply(); fixtureMapTicks'), 4);
+});
+
+test('F7 can stop fast-forward during a map transition', t => {
+    const { mv } = workspace(t);
+    mv.install();
+    mv.start('basic');
+    key(mv, 'keydown', { keyCode: 118 });
+    mv.run('SceneManager.goto(Scene_Map);');
+    key(mv, 'keydown', { keyCode: 118 });
+    assert.equal(mv.run('SceneManager._nextScene = null; SceneManager._scene.updateMainMultiply(); fixtureMapTicks'), 1);
+});
+
 test('malformed metadata is skipped without blocking valid history in the picker', t => {
     const { mv } = workspace(t);
     mv.install();

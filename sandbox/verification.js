@@ -179,6 +179,41 @@
         Input.clear();
     }
 
+    async function verifyFastForward(fixture) {
+        var scene = SceneManager._scene;
+        var update = scene.updateMain;
+        var multiply = scene.updateMainMultiply;
+        var ticks = 0;
+        var peak = 0;
+        var before = ids(NVCS.listCheckpoints());
+        scene.updateMain = function() {
+            ticks++;
+            return update.apply(this, arguments);
+        };
+        scene.updateMainMultiply = function() {
+            ticks = 0;
+            var result = multiply.apply(this, arguments);
+            peak = Math.max(peak, ticks);
+            return result;
+        };
+        try {
+            assert.strictEqual(fixture.begin(7), true);
+            assert.strictEqual(sendKey('keydown', { keyCode: 118, code: 'F7' }).defaultPrevented, true);
+            await fixture.waitForChoice();
+            assert.strictEqual(peak, 10);
+            var checkpoint = NVCS.listCheckpoints().find(function(entry) {
+                return entry.position.eventId === 7 && !before.has(entry.id);
+            });
+            assert.ok(checkpoint);
+            assert.strictEqual(NVCS.listChoices(checkpoint.id).length, 0);
+            assert.strictEqual(fixture.branchResult(), 0);
+            await chooseAndVerify(fixture, checkpoint, 1, 21, 1, 'confirm');
+        } finally {
+            scene.updateMain = update;
+            scene.updateMainMultiply = multiply;
+        }
+    }
+
     async function verify(fixture) {
         var outcomes = [];
         verifyAltFiltering();
@@ -265,6 +300,8 @@
         await chooseAndVerify(fixture, positiveCancel, -1, 19, 1, 'cancel');
         await restore(fixture, positiveCancel);
         await chooseAndVerify(fixture, positiveCancel, 1, 19, 1, 'confirm');
+        await verifyFastForward(fixture);
+        outcomes.push('F7 · 每帧最多十次地图更新，对话自动推进，在待选分支停下');
         outcomes.push('取消映射与热键 · 选项窗口打开时可进入选择器，同一分支区分确认和取消');
 
         assert.notStrictEqual(choiceB.id, repeated.id);

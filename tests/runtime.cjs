@@ -53,6 +53,7 @@ function createRuntime(directory, options = {}) {
     const managers = engineFile('rpg_managers');
     const core = engineFile('rpg_core');
     const windows = engineFile('rpg_windows');
+    const scenes = engineFile('rpg_scenes');
 
     run(String.raw`
         this.window = this;
@@ -72,11 +73,25 @@ function createRuntime(directory, options = {}) {
             }
             return { defaultPrevented: event.defaultPrevented, stopped: event.stopped };
         }
-        var Input = { keyMapper: { 13: 'ok', 17: 'control', 18: 'control' }, clear() {} };
+        var Input = { keyMapper: { 13: 'ok', 17: 'control', 18: 'control' }, clear() {}, isRepeated() { return false; } };
+        var TouchInput = { clear() {}, isRepeated() { return false; } };
         window.prompt = function(message) { promptArguments.push(message); return nextPrompt; };
         window.alert = function(message) { nextAlert = message; };
         function Window_ChoiceList() {}
+        function Window_Message() {
+            function subWindow() { return { active: false, start() { this.active = true; } }; }
+            this._choiceWindow = subWindow();
+            this._numberWindow = subWindow();
+            this._itemWindow = subWindow();
+            this._waitCount = 0;
+        }
         function Scene_Map() {}
+        var fixtureMapTicks = 0;
+        Scene_Map.prototype.updateMain = function() {
+            fixtureMapTicks++;
+            if (this.tickInterpreter) fixtureTick();
+        };
+        Scene_Map.prototype.isFastForward = function() { return !!this.nativeFastForward; };
         function Scene_Title() {}
         Scene_Map.prototype.stop = Scene_Title.prototype.stop = function() { this.stopped = true; };
         Scene_Map.prototype.detachReservation = Scene_Title.prototype.detachReservation = function() {};
@@ -118,8 +133,12 @@ function createRuntime(directory, options = {}) {
     run(engineFile('libs/lz-string'), 'MV LZString');
     run(managers.slice(0, managers.indexOf('function ImageManager()')), 'MV DataManager and StorageManager');
     run(objects, 'MV Game_Interpreter');
-    for (const name of ['goto', 'changeScene', 'isSceneChanging', 'isCurrentSceneBusy', 'isCurrentSceneStarted']) {
+    for (const name of ['goto', 'changeScene', 'isSceneChanging', 'isCurrentSceneBusy', 'isCurrentSceneStarted', 'isNextScene']) {
         run(method(managers, 'SceneManager.' + name));
+    }
+    run(method(scenes, 'Scene_Map.prototype.updateMainMultiply'));
+    for (const name of ['isTriggered', 'updateWait', 'isAnySubWindowActive', 'startInput']) {
+        run(method(windows, 'Window_Message.prototype.' + name));
     }
     for (const name of ['saveBgm', 'saveBgs']) run(method(managers, 'AudioManager.' + name));
     for (const name of ['callOkHandler', 'callCancelHandler']) {

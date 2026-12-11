@@ -99,13 +99,18 @@
             .concat(choiceGroup(['A', 'B'], [12, 13], 14));
         var mappedCancel = choiceGroup(['A', 'B'], [18, 19]);
         mappedCancel[0].parameters[1] = 1;
+        var forward = [
+            command(230, 0, [75]),
+            command(101, 0, ['', 0, 0, 2]), command(401, 0, ['Synthetic wait']),
+            command(101, 0, ['', 0, 0, 2]), command(401, 0, ['Synthetic choice'])
+        ].concat(choiceGroup(['A', 'B'], [20, 21], 22));
         return {
             width: width, height: height, scrollType: 0, displayName: '', note: '',
             tilesetId: 1, data: Array(width * height * 6).fill(0), encounterList: [], encounterStep: 30,
             autoplayBgm: false, autoplayBgs: false, bgm: audio(), bgs: audio(), disableDashing: false,
             parallaxName: '', parallaxLoopX: false, parallaxLoopY: false, parallaxSx: 0, parallaxSy: 0,
             events: [null, event(1, basic), event(2, hidden), event(3, merged), event(4, inline),
-                event(5, [command(117, 0, [1])]), event(6, mappedCancel)]
+                event(5, [command(117, 0, [1])]), event(6, mappedCancel), event(7, forward)]
         };
     }
 
